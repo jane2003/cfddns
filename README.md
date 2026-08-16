@@ -37,7 +37,8 @@ bash cfddns.sh install   # 仅安装脚本 + 依赖
 
 | 变量 | 说明 | 默认 |
 |------|------|------|
-| `CF_API_TOKEN` | Cloudflare API Token（需 DNS 编辑权限） | 空 |
+| `CF_EMAIL` | Cloudflare 登录邮箱 | 空 |
+| `CF_API_KEY` | Cloudflare Global API Key（账号页获取） | 空 |
 | `CF_ZONE_ID` | Cloudflare 区域 ID | 空 |
 | `DOMAINS` | 目标域名，多个空格分隔（最多 10 个） | `cf.example.com` |
 | `IP_SOURCE_TYPE` | IP 来源：`proxy` 反代池 / `official` 官方段 | `proxy` |

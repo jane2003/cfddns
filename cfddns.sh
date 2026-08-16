@@ -27,6 +27,8 @@ YELLOW="\033[33m"
 BLUE="\033[36m"
 PLAIN="\033[0m"
 BOLD="\033[1m"
+NL='
+'
 
 # ------------------------------------------------------------------------------
 # 一键自安装（把当前脚本复制到固定位置）
@@ -118,7 +120,8 @@ load_config() {
         # shellcheck source=/dev/null
         . "$CONFIG_FILE"
     fi
-    : "${CF_API_TOKEN:=}"
+    : "${CF_EMAIL:=}"
+    : "${CF_API_KEY:=}"
     : "${CF_ZONE_ID:=}"
     : "${DOMAINS:=cf.example.com}"
     : "${IP_SOURCE_TYPE:=proxy}"
@@ -132,7 +135,8 @@ load_config() {
 
 save_config() {
     cat > "$CONFIG_FILE" << EOF
-CF_API_TOKEN="${CF_API_TOKEN}"
+CF_EMAIL="${CF_EMAIL}"
+CF_API_KEY="${CF_API_KEY}"
 CF_ZONE_ID="${CF_ZONE_ID}"
 DOMAINS="${DOMAINS}"
 IP_SOURCE_TYPE="${IP_SOURCE_TYPE}"
@@ -229,15 +233,18 @@ menu_set_config() {
     echo -e "${BOLD}${GREEN}         Cloudflare 优选 & DDNS 参数配置向导          ${PLAIN}"
     echo -e "${BOLD}${BLUE}====================================================${PLAIN}"
 
-    printf '%s' "1. Cloudflare API Token (当前: ${CF_API_TOKEN:-未设置}): "; read -r input_token
-    [ -n "$input_token" ] && CF_API_TOKEN="$input_token"
+    printf '%s' "1. Cloudflare 登录邮箱 (当前: ${CF_EMAIL:-未设置}): "; read -r input_email
+    [ -n "$input_email" ] && CF_EMAIL="$input_email"
 
-    printf '%s' "2. Cloudflare Zone ID (当前: ${CF_ZONE_ID:-未设置}): "; read -r input_zone
+    printf '%s' "2. Cloudflare Global API Key (当前: ${CF_API_KEY:-未设置}): "; read -r input_key
+    [ -n "$input_key" ] && CF_API_KEY="$input_key"
+
+    printf '%s' "3. Cloudflare Zone ID (当前: ${CF_ZONE_ID:-未设置}): "; read -r input_zone
     [ -n "$input_zone" ] && CF_ZONE_ID="$input_zone"
 
     menu_set_domains
 
-    echo -e "\n3. IP 来源类型:"
+    echo -e "\n4. IP 来源类型:"
     echo -e "  ${GREEN}1.${PLAIN} 反代 IP 池"
     echo -e "  ${GREEN}2.${PLAIN} 官方 IPv4 段"
     printf '%s' "请选择 [1-2] (当前: ${IP_SOURCE_TYPE}): "; read -r choice_type
@@ -343,8 +350,8 @@ send_telegram() {
 run_workflow() {
     load_config
 
-    if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ZONE_ID" ] || [ -z "$DOMAINS" ]; then
-        echo -e "${RED}[!] 错误：未配置 API Token / Zone ID / 域名，请先运行配置向导。${PLAIN}"
+    if [ -z "$CF_EMAIL" ] || [ -z "$CF_API_KEY" ] || [ -z "$CF_ZONE_ID" ] || [ -z "$DOMAINS" ]; then
+        echo -e "${RED}[!] 错误：未配置 邮箱 / API Key / Zone ID / 域名，请先运行配置向导。${PLAIN}"
         return 1
     fi
 
@@ -352,7 +359,7 @@ run_workflow() {
         install_dependencies
         if [ ! -x "${CONFIG_DIR}/CloudflareST" ]; then
             echo -e "${RED}[!] 测速核心不可用，流程终止。${PLAIN}"
-            send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>%0A原因: 测速核心缺失。"
+            send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>${NL}原因: 测速核心缺失。"
             return 1
         fi
     fi
@@ -383,13 +390,34 @@ run_workflow() {
         echo -e "来源: ${YELLOW}Cloudflare 官方 IPv4 段${PLAIN}"
         curl -s -k --connect-timeout 10 --max-time 30 "https://www.cloudflare.com/ips-v4" -o ip.txt
         sed -i '/^$/d' ip.txt 2>/dev/null || true
+        # 在线获取失败（如被墙）时，用内置 CF 官方 IPv4 段兜底
+        if [ ! -s ip.txt ]; then
+            cat > ip.txt << 'EOF'
+173.245.48.0/20
+103.21.244.0/22
+103.22.200.0/22
+103.31.4.0/22
+141.101.64.0/18
+108.162.192.0/18
+190.93.240.0/20
+188.114.96.0/20
+197.234.240.0/22
+198.41.128.0/17
+162.158.0.0/15
+104.16.0.0/13
+104.24.0.0/14
+172.64.0.0/13
+131.0.72.0/22
+EOF
+            echo -e "${YELLOW}>>> 在线获取失败，已使用内置 CF 官方 IPv4 段。${PLAIN}"
+        fi
     fi
 
     local ip_count
     ip_count=$(wc -l < ip.txt 2>/dev/null | tr -d ' ' || echo 0)
     if [ -z "$ip_count" ] || [ "$ip_count" -eq 0 ]; then
         echo -e "${RED}[!] 未获取到待测 IP，流程终止！${PLAIN}"
-        send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>%0A原因: 未获取到待测 IP 列表。"
+        send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>${NL}原因: 未获取到待测 IP 列表。"
         return 1
     fi
     echo -e "成功加载 ${GREEN}${ip_count}${PLAIN} 条 IP/段。"
@@ -404,11 +432,13 @@ run_workflow() {
         [ "$mem_kb" -lt 512000 ] && threads=50
     fi
 
+    DOMAIN_COUNT=$(echo "$DOMAINS" | wc -w | tr -d ' ')
+
     "${CONFIG_DIR}/CloudflareST" \
         -f ip.txt \
         -tp "$SPEED_PORT" \
         -t 4 \
-        -dn "$MAX_IPS" \
+        -dn "$DOMAIN_COUNT" \
         -tl 280 \
         -n "$threads" \
         -p 0 \
@@ -416,11 +446,11 @@ run_workflow() {
 
     if [ ! -s result.csv ] || [ "$(wc -l < result.csv)" -le 1 ]; then
         echo -e "${RED}[!] 测速无有效结果。${PLAIN}"
-        send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>%0A原因: 测速无可用节点。"
+        send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>${NL}原因: 测速无可用节点。"
         return 1
     fi
 
-    BEST_IPS=$(tail -n +2 result.csv | head -n "$MAX_IPS" | awk -F, '{print $1}' | tr -d '\r')
+    BEST_IPS=$(tail -n +2 result.csv | head -n "$DOMAIN_COUNT" | awk -F, '{print $1}' | tr -d '\r')
     if [ -z "$BEST_IPS" ]; then
         echo -e "${RED}[!] 无法提取有效 IP。${PLAIN}"
         return 1
@@ -429,25 +459,25 @@ run_workflow() {
     echo -e "\n${BOLD}${GREEN}>>> 测速优选结果：${PLAIN}"
     echo -e "----------------------------------------------------"
     printf "%-18s %-12s %-12s\n" "IP 地址" "延迟" "下载速度"
-    tail -n +2 result.csv | head -n "$MAX_IPS" | awk -F, '{printf "%-18s %-12s %-12s\n", $1, $5" ms", $6" MB/s"}'
+    tail -n +2 result.csv | head -n "$DOMAIN_COUNT" | awk -F, '{printf "%-18s %-12s %-12s\n", $1, $5" ms", $6" MB/s"}'
     echo -e "----------------------------------------------------"
 
-    local ip_summary=""
-    for ip in $BEST_IPS; do
-        ip_summary="${ip_summary}• <code>${ip}</code>%0A"
-    done
-
-    local domain_summary=""
+    local domain_ip_summary=""
     local any_success=0
 
+    local di=1
     for target_domain in $DOMAINS; do
         echo -e "\n${GREEN}[+] 同步域名 A 记录: [${target_domain}]${PLAIN}"
-        domain_summary="${domain_summary}• <code>${target_domain}</code>%0A"
+        local ip
+        ip=$(echo "$BEST_IPS" | sed -n "${di}p")
+        [ -z "$ip" ] && ip=$(echo "$BEST_IPS" | sed -n '1p')
+        domain_ip_summary="${domain_ip_summary}• <code>${target_domain}</code> → <code>${ip}</code>${NL}"
 
         local existing_records
         existing_records=$(curl -s -k -X GET \
             "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/dns_records?name=${target_domain}&type=A" \
-            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "X-Auth-Email: ${CF_EMAIL}" \
+            -H "X-Auth-Key: ${CF_API_KEY}" \
             -H "Content-Type: application/json")
 
         local record_ids
@@ -455,15 +485,16 @@ run_workflow() {
         for record_id in $record_ids; do
             curl -s -k -X DELETE \
                 "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/dns_records/${record_id}" \
-                -H "Authorization: Bearer ${CF_API_TOKEN}" \
+                -H "X-Auth-Email: ${CF_EMAIL}" \
+                -H "X-Auth-Key: ${CF_API_KEY}" \
                 -H "Content-Type: application/json" >/dev/null
         done
 
-        for ip in $BEST_IPS; do
-            local res
+        local res
             res=$(curl -s -k -X POST \
                 "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/dns_records" \
-                -H "Authorization: Bearer ${CF_API_TOKEN}" \
+                -H "X-Auth-Email: ${CF_EMAIL}" \
+                -H "X-Auth-Key: ${CF_API_KEY}" \
                 -H "Content-Type: application/json" \
                 --data "{\"type\":\"A\",\"name\":\"${target_domain}\",\"content\":\"${ip}\",\"ttl\":60,\"proxied\":false}")
 
@@ -477,7 +508,7 @@ run_workflow() {
                 err_msg=$(echo "$res" | jq -r '.errors[0].message // "未知错误"' 2>/dev/null)
                 echo -e "  -> ${RED}[失败]${PLAIN} ${ip}: ${err_msg}"
             fi
-        done
+        di=$((di+1))
     done
 
     local now_time
@@ -485,18 +516,18 @@ run_workflow() {
     local source_desc="${IP_SOURCE_TYPE}"
     [ "$IP_SOURCE_TYPE" = "proxy" ] && source_desc="proxy (${PROXY_POOL_URL})"
 
-    local tg_msg="🚀 <b>Cloudflare DDNS 优选 IP 已更新</b>%0A%0A"
-    tg_msg="${tg_msg}🌐 <b>域名:</b>%0A${domain_summary}%0A"
-    tg_msg="${tg_msg}🕒 <b>时间:</b> ${now_time}%0A"
-    tg_msg="${tg_msg}📡 <b>来源:</b> ${source_desc}%0A"
-    tg_msg="${tg_msg}🔌 <b>端口:</b> ${SPEED_PORT}%0A"
-    tg_msg="${tg_msg}%0A⚡ <b>最优 IP:</b>%0A${ip_summary}"
+    local tg_msg="🚀 <b>Cloudflare DDNS 优选 IP 已更新</b>${NL}${NL}"
+    tg_msg="${tg_msg}🌐 <b>域名 → IP:</b>${NL}${domain_ip_summary}${NL}"
+    tg_msg="${tg_msg}🕒 <b>时间:</b> ${now_time}${NL}"
+    tg_msg="${tg_msg}📡 <b>来源:</b> ${source_desc}${NL}"
+    tg_msg="${tg_msg}🔌 <b>端口:</b> ${SPEED_PORT}${NL}"
+
 
     if [ "$any_success" -eq 1 ]; then
         send_telegram "$tg_msg"
         echo -e "\n${BOLD}${GREEN}>>> 全部域名更新完成！[${now_time}]${PLAIN}"
     else
-        send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>%0A所有记录写入失败，请检查 API 权限。"
+        send_telegram "❌ <b>Cloudflare DDNS 更新失败</b>${NL}所有记录写入失败，请检查 API 权限。"
         echo -e "\n${RED}>>> 更新失败，请检查 API Token / Zone ID 权限。${PLAIN}"
         return 1
     fi
@@ -514,12 +545,12 @@ view_status() {
     echo -e "  脚本路径:      ${GREEN}${INSTALL_PATH}${PLAIN}"
     echo -e "  域名列表:      ${GREEN}${DOMAINS:-未配置}${PLAIN}"
     echo -e "  Zone ID:       ${GREEN}${CF_ZONE_ID:-未配置}${PLAIN}"
-    if [ -n "$CF_API_TOKEN" ]; then
-        tok_prefix=$(printf '%s' "$CF_API_TOKEN" | cut -c1-6)
-        tok_suffix=$(printf '%s' "$CF_API_TOKEN" | cut -c$(( ${#CF_API_TOKEN} - 3 ))-)
-        echo -e "  API Token:     ${GREEN}${tok_prefix}******${tok_suffix}${PLAIN}"
+    if [ -n "$CF_EMAIL" ] && [ -n "$CF_API_KEY" ]; then
+        key_prefix=$(printf '%s' "$CF_API_KEY" | cut -c1-6)
+        key_suffix=$(printf '%s' "$CF_API_KEY" | cut -c$(( ${#CF_API_KEY} - 3 ))-)
+        echo -e "  邮箱/API Key:  ${GREEN}${CF_EMAIL} / ${key_prefix}******${key_suffix}${PLAIN}"
     else
-        echo -e "  API Token:     ${RED}未配置${PLAIN}"
+        echo -e "  邮箱/API Key:  ${RED}未配置${PLAIN}"
     fi
     echo -e "  IP 来源:       ${YELLOW}${IP_SOURCE_TYPE}${PLAIN}"
     echo -e "  反代池:        ${YELLOW}${PROXY_POOL_URL}${PLAIN}"
