@@ -567,7 +567,7 @@ main_menu() {
         echo -e "  ${GREEN}6.${PLAIN} 彻底卸载"
         echo -e "  ${GREEN}0.${PLAIN} 退出"
         echo -e "${BOLD}${BLUE}====================================================${PLAIN}"
-        printf '%s' "请输入选项 [0-6]: "; read -r menu_num
+        printf '%s' "请输入选项 [0-6]: "; read -r menu_num || break
 
         case "$menu_num" in
             1)
@@ -609,6 +609,12 @@ case "${1:-}" in
     *)
         # 默认：自安装后进入交互菜单（仅配置时需要人机交互）
         self_install
-        main_menu
+        if [ -t 0 ]; then
+            main_menu
+        else
+            echo -e "${YELLOW}>>> 检测到非交互终端（如 curl | bash 安装），不进入菜单。${PLAIN}"
+            echo -e "${YELLOW}>>> 请运行: bash ${INSTALL_PATH}  进入配置菜单${PLAIN}"
+            echo -e "${YELLOW}>>> 或运行: bash ${INSTALL_PATH} run  非交互执行一次${PLAIN}"
+        fi
         ;;
 esac
