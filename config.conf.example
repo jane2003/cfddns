@@ -1,0 +1,25 @@
+# Cloudflare 优选 & DDNS 配置模板
+# 用法：复制为 /etc/cf_ddns/config.conf，填入真实值（或运行 bash cfddns.sh 走互动菜单自动生成）
+#
+# 认证方式：Cloudflare Global API Key
+# 获取位置：Cloudflare 控制台 -> 我的个人资料 -> API 令牌 -> Global API Key（配合登录邮箱使用）
+
+CF_EMAIL="your-email@example.com"
+CF_API_KEY="your-global-api-key"
+CF_ZONE_ID="your-zone-id"
+DOMAINS="a.example.com b.example.com"
+
+# IP 来源：official=官方 IPv4 段 / proxy=反代 IP 池
+IP_SOURCE_TYPE="official"
+# proxy 模式时使用的反代池地址
+PROXY_POOL_URL="prip.zbs338.com"
+
+# 测速端口：443 / 8443 / 2053 / 8880 等
+SPEED_PORT="443"
+
+# Telegram 推送（留空不开启）
+TG_BOT_TOKEN=""
+TG_CHAT_ID=""
+
+# 定时任务 cron 表达式（默认每天 06:00）
+CRON_TIME="0 6 * * *"

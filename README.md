@@ -10,7 +10,7 @@ Cloudflare 优选 IP + DDNS 一键脚本。测速选出延迟最低的 Cloudflar
 - **两种 IP 来源**：
   - `proxy`：反代 IP 池（从指定 URL 拉取，默认 `prip.zbs338.com`）
   - `official`：Cloudflare 官方 IPv4 段（`cloudflare.com/ips-v4`）
-- **多域名 DDNS**：最多 10 个域名，每个域名写入多条 A 记录（轮询）
+- **多域名 DDNS**：最多 10 个域名，每个域名对应一个不同优选 IP（一对一）
 - **多端口**：13 个预设端口 + 自定义
 - **Telegram 推送**：更新结果推送到 TG（可选）
 - **定时任务**：cron 自动运行（默认每天 06:00）
@@ -44,7 +44,6 @@ bash cfddns.sh install   # 仅安装脚本 + 依赖
 | `IP_SOURCE_TYPE` | IP 来源：`proxy` 反代池 / `official` 官方段 | `proxy` |
 | `PROXY_POOL_URL` | 反代 IP 池地址 | `prip.zbs338.com` |
 | `SPEED_PORT` | 测速端口 | `443` |
-| `MAX_IPS` | 每个域名写入的最优 IP 数 | `2` |
 | `TG_BOT_TOKEN` | Telegram Bot Token（留空不推送） | 空 |
 | `TG_CHAT_ID` | Telegram Chat ID | 空 |
 | `CRON_TIME` | 定时任务 cron 表达式 | `0 6 * * *` |
@@ -53,7 +52,7 @@ bash cfddns.sh install   # 仅安装脚本 + 依赖
 
 1. 获取待测 IP 列表（反代池或官方段）
 2. CloudflareSpeedTest 测速（`-tp` 端口，延迟上限 280ms）
-3. 提取延迟最低的 `MAX_IPS` 个 IP
+3. 提取延迟最低的 N 个 IP（N = 域名数量，一一对应）
 4. 对每个域名：删除现有 A 记录 → 写入新 A 记录（`ttl=60`，`proxied=false`）
 5. Telegram 推送更新结果
 
@@ -69,7 +68,7 @@ bash cfddns.sh install   # 仅安装脚本 + 依赖
 
 ## 注意事项
 
-- CF API Token 需要该 Zone 的 **DNS 编辑权限**（Zone.DNS Edit）
+- CF Global API Key 需要该 Zone 的 **DNS 编辑权限**（Zone.DNS Edit）
 - A 记录写入 `proxied=false`（DNS only，不经过 CF 代理）
 - 反代 IP 池需要网络可达；不可达时脚本会尝试 DNS 解析该地址兜底
 - 更新前会删除域名现有 A 记录，请勿在同一个域名上放其他 A 记录

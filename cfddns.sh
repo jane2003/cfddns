@@ -127,7 +127,6 @@ load_config() {
     : "${IP_SOURCE_TYPE:=proxy}"
     : "${PROXY_POOL_URL:=prip.zbs338.com}"
     : "${SPEED_PORT:=443}"
-    : "${MAX_IPS:=2}"
     : "${TG_BOT_TOKEN:=}"
     : "${TG_CHAT_ID:=}"
     : "${CRON_TIME:=0 6 * * *}"
@@ -142,7 +141,6 @@ DOMAINS="${DOMAINS}"
 IP_SOURCE_TYPE="${IP_SOURCE_TYPE}"
 PROXY_POOL_URL="${PROXY_POOL_URL}"
 SPEED_PORT="${SPEED_PORT}"
-MAX_IPS="${MAX_IPS}"
 TG_BOT_TOKEN="${TG_BOT_TOKEN}"
 TG_CHAT_ID="${TG_CHAT_ID}"
 CRON_TIME="${CRON_TIME}"
@@ -259,13 +257,6 @@ menu_set_config() {
     fi
 
     select_port_menu
-
-    printf '%s' "写入 DDNS 的最佳 IP 数量 [建议 1-3] (当前: ${MAX_IPS:-2}): "; read -r input_max
-    if [ -n "$input_max" ] && [ "$input_max" -ge 1 ] 2>/dev/null; then
-        MAX_IPS="$input_max"
-    else
-        MAX_IPS="${MAX_IPS:-2}"
-    fi
 
     echo -e "\n--- Telegram 推送 (留空不开启) ---"
     printf '%s' "Bot Token (当前: ${TG_BOT_TOKEN:-未设置}): "; read -r input_tg_token
@@ -555,7 +546,6 @@ view_status() {
     echo -e "  IP 来源:       ${YELLOW}${IP_SOURCE_TYPE}${PLAIN}"
     echo -e "  反代池:        ${YELLOW}${PROXY_POOL_URL}${PLAIN}"
     echo -e "  测速端口:      ${GREEN}${SPEED_PORT}${PLAIN}"
-    echo -e "  优选数量:      ${GREEN}${MAX_IPS}${PLAIN}"
     echo -e "  定时任务:      ${GREEN}${CRON_TIME}${PLAIN}"
     echo -e "  TG 推送:       $([ -n "$TG_BOT_TOKEN" ] && echo -e "${GREEN}已启用${PLAIN}" || echo -e "${RED}未配置${PLAIN}")"
     echo -e "  测速核心:      $([ -x "${CONFIG_DIR}/CloudflareST" ] && echo -e "${GREEN}已安装${PLAIN}" || echo -e "${RED}缺失${PLAIN}")"
